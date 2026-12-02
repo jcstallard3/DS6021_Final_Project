@@ -13,6 +13,7 @@ from sklearn.preprocessing import normalize
 
 from app_pages.ui import (BLUE, GOLD, PROCESSED_DIRECTORY, missing_files, page_header, section,
                           style, subpages, table)
+from app_pages.tmdb import get_movie_poster
 
 USER_COL = "userId"
 ITEM_COL = "movieId"
@@ -43,17 +44,36 @@ FILES = [PROCESSED_DIRECTORY / "movielens_ratings_cleaned.csv",
 
 @st.cache_data(show_spinner="Loading MovieLens ratings...")
 def load_data():
-    ratings = pd.read_csv(PROCESSED_DIRECTORY / "movielens_ratings_cleaned.csv")
-    movies = pd.read_csv(PROCESSED_DIRECTORY / "movielens_movies_cleaned.csv")
+    """Load movie data, attach TMDB IDs, and split ratings."""
+    ratings = pd.read_csv(
+        PROCESSED_DIRECTORY / "movielens_ratings_cleaned.csv"
+    )
+    movies = pd.read_csv(
+        PROCESSED_DIRECTORY / "movielens_movies_cleaned.csv"
+    )
+    links = pd.read_csv(
+        PROCESSED_DIRECTORY.parent / "raw" / "movielens" / "links.csv",
+        usecols=[ITEM_COL, "tmdbId"]
+    )
+
+    movies = movies.merge(links, on=ITEM_COL, how="left")
+
     prepared = (
         ratings[[USER_COL, ITEM_COL, RATING_COL]]
         .dropna()
         .drop_duplicates(subset=[USER_COL, ITEM_COL])
         .copy()
     )
-    train_val, test = train_test_split(prepared, test_size=TEST_SIZE, random_state=RANDOM_STATE)
-    train, val = train_test_split(train_val, test_size=VAL_SIZE / (1 - TEST_SIZE),
-                                  random_state=RANDOM_STATE)
+
+    train_val, test = train_test_split(
+        prepared, test_size=TEST_SIZE, random_state=RANDOM_STATE
+    )
+    train, val = train_test_split(
+        train_val,
+        test_size=VAL_SIZE / (1 - TEST_SIZE),
+        random_state=RANDOM_STATE
+    )
+
     return ratings, movies, train, val, test
 
 
@@ -264,18 +284,28 @@ def recommend_tuned_knn(models, movie_id, movies, n=TOP_N):
         (recommendations[ITEM_COL] != movie_id)
         & (recommendations["shared_users"] >= BEST_MIN_SHARED_USERS)
     ].head(n)
-    return recommendations.merge(movies[[ITEM_COL, "title"]], on=ITEM_COL, how="left")[
-        ["title", "similarity", "shared_users"]].reset_index(drop=True)
+    return recommendations.merge(
+    movies[[ITEM_COL, "title", "tmdbId"]],
+    on=ITEM_COL,
+    how="left"
+)[[ITEM_COL, "title", "tmdbId", "similarity", "shared_users"]].reset_index(drop=True)
 
 
 def recommend_hybrid(models, movie_id, movies, weight=BEST_HYBRID_WEIGHT, n=TOP_N):
-    neighbors = find_hybrid_neighbors(movie_id, models["hybrid"], weight, BEST_CANDIDATES)
-    recommendations = pd.DataFrame(neighbors, columns=[ITEM_COL, "shared_users", "similarity"])
+    """Recommend movies using rating and genre similarities."""
+    neighbors = find_hybrid_neighbors(
+        movie_id, models["hybrid"], weight, BEST_CANDIDATES
+    )
+
+    recommendations = pd.DataFrame(
+        neighbors, columns=[ITEM_COL, "shared_users", "similarity"]
+    )
+
     return (
         recommendations[recommendations["shared_users"] >= BEST_MIN_SHARED_USERS]
         .head(n)
-        .merge(movies[[ITEM_COL, "title"]], on=ITEM_COL, how="left")
-        [["title", "similarity", "shared_users"]]
+        .merge(movies[[ITEM_COL, "title", "tmdbId"]], on=ITEM_COL, how="left")
+        [[ITEM_COL, "title", "tmdbId", "similarity", "shared_users"]]
         .reset_index(drop=True)
     )
 
@@ -439,26 +469,117 @@ def show_comparison(movies, models, results):
         "Hybrid KNN": recommend_hybrid(models, 1, movies)["title"],
     }))
 
+def display_movie_posters(recommendations, columns_per_row=5):
+    """Display recommended movies in a poster grid."""
+    for start in range(0, len(recommendations), columns_per_row):
+        batch = recommendations.iloc[start:start + columns_per_row]
+        columns = st.columns(columns_per_row)
+
+        for column, (_, movie) in zip(columns, batch.iterrows()):
+            with column:
+                poster = get_movie_poster(movie["tmdbId"])
+
+                if poster:
+                    st.image(poster, use_container_width=True)
+                else:
+                    st.caption("Poster unavailable")
+
+                st.markdown(f"**{movie['title']}**")
+                st.caption(f"Similarity: {movie['similarity']:.3f}")
+
+
+def display_selected_movie(movie):
+    """Display the selected movie's poster and information."""
+    poster = get_movie_poster(movie["tmdbId"])
+
+    left, right = st.columns([1, 4])
+
+    with left:
+        if poster:
+            st.image(poster, use_container_width=True)
+        else:
+            st.caption("Poster unavailable")
+
+    with right:
+        st.caption("Selected movie")
+        st.subheader(movie["title"])
+        st.write(movie["genres"].replace("|", " · "))
+
 
 def show_try_it(movies, models):
-    section("Get recommendations",
-            "Pick a movie (one with at least 10 training ratings) and compare what each model "
-            "recommends.")
-    eligible = movies[movies[ITEM_COL].isin(models["tuned_matrix"].index)].sort_values("title")
+    """Display interactive movie recommendations."""
+    section(
+        "Get recommendations",
+        "Pick a movie you like and discover similar movies."
+    )
+
+    eligible = movies[
+        movies[ITEM_COL].isin(models["tuned_matrix"].index)
+    ].sort_values("title")
+
     titles = eligible["title"].tolist()
-    chosen = st.selectbox("Movie", titles, index=titles.index("Toy Story (1995)"))
-    movie_id = int(eligible.loc[eligible["title"] == chosen, ITEM_COL].iloc[0])
-    weight = st.slider("Hybrid: weight on rating patterns", 0.0, 1.0, BEST_HYBRID_WEIGHT, step=0.1,
-                       help="The rest of the weight goes to genre similarity. 0.9 scored best.")
-    left, right = st.columns(2)
-    with left:
-        st.markdown("**Ratings-only KNN**")
-        table(recommend_tuned_knn(models, movie_id, movies).round(3),
-              column_config={"title": "Title", "shared_users": "Shared users"})
-    with right:
-        st.markdown(f"**Hybrid KNN** ({weight:.0%} ratings, {1 - weight:.0%} genres)")
-        table(recommend_hybrid(models, movie_id, movies, weight).round(3),
-              column_config={"title": "Title", "shared_users": "Shared users"})
+
+    chosen = st.selectbox(
+        "Movie",
+        titles,
+        index=titles.index("Toy Story (1995)")
+    )
+
+    selected_movie = eligible.loc[
+        eligible["title"] == chosen
+    ].iloc[0]
+
+    movie_id = int(selected_movie[ITEM_COL])
+
+    display_selected_movie(selected_movie)
+
+    st.divider()
+
+    knn = recommend_tuned_knn(models, movie_id, movies)
+    hybrid = recommend_hybrid(models, movie_id, movies)
+
+    poster_tab, table_tab = st.tabs([
+        "Movie recommendations",
+        "Data tables"
+    ])
+
+    with poster_tab:
+        st.subheader("Ratings-only KNN")
+        display_movie_posters(knn)
+
+        st.divider()
+
+        st.subheader("Hybrid KNN")
+        st.caption(
+            f"{BEST_HYBRID_WEIGHT:.0%} rating patterns · "
+            f"{1 - BEST_HYBRID_WEIGHT:.0%} genre similarity"
+        )
+        display_movie_posters(hybrid)
+
+    with table_tab:
+        display_columns = ["title", "similarity", "shared_users"]
+
+        column_config = {
+            "title": "Title",
+            "similarity": "Similarity",
+            "shared_users": "Shared users"
+        }
+
+        left, right = st.columns(2)
+
+        with left:
+            st.markdown("**Ratings-only KNN**")
+            table(
+                knn[display_columns].round(3),
+                column_config=column_config
+            )
+
+        with right:
+            st.markdown("**Hybrid KNN**")
+            table(
+                hybrid[display_columns].round(3),
+                column_config=column_config
+            )
 
 
 def render():

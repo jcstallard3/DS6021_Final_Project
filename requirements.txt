@@ -5,3 +5,5 @@ requests
 python-dotenv
 streamlit
 plotly
+requests
+streamlit-searchbox
