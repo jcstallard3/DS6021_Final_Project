@@ -1,7 +1,4 @@
-"""Movie recommender page: item-based KNN on MovieLens rating patterns, and a ratings + genres hybrid.
-
-Same steps and settings as notebooks/movie_rating_knn.ipynb.
-"""
+"""Movie recommender page: popularity, ratings, hybrid, and clustered recommendations."""
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -9,7 +6,10 @@ import streamlit as st
 from scipy.sparse import csr_matrix
 from sklearn.model_selection import train_test_split
 from sklearn.neighbors import NearestNeighbors
-from sklearn.preprocessing import normalize
+from sklearn.preprocessing import normalize, StandardScaler
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+import hnswlib
 
 from app_pages.ui import (BLUE, GOLD, APP_DATA_DIRECTORY, missing_files, page_header, section,
                           style, subpages, table)
@@ -30,16 +30,22 @@ KNN_CANDIDATES = 100
 MIN_RATINGS_OPTIONS = [3, 5, 10]
 MIN_SHARED_OPTIONS = [1, 3, 5]
 CANDIDATE_OPTIONS = [50, 100, 200]
-RATING_WEIGHTS = [0.3, 0.5, 0.7, 0.9]
+RATING_WEIGHTS = [0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 0.95, 0.99, 1.0]
 
 # Chosen by the tuning in the notebook
 BEST_MIN_MOVIE_RATINGS = 10
 BEST_MIN_SHARED_USERS = 5
 BEST_CANDIDATES = 200
-BEST_HYBRID_WEIGHT = 0.90
+BEST_HYBRID_WEIGHT = 0.99
+BEST_K = 3
+CLUSTER_MIN_RATINGS = 5
+K_VALUES = range(2, 21)
+NEGATIVE_RATING = 2.0
+CLUSTER_FEATURES = ["mean_rating", "rating_std", "rating_count"]
 
 FILES = [APP_DATA_DIRECTORY / "movielens_ratings.csv.gz",
-         APP_DATA_DIRECTORY / "movielens_movies.csv.gz"]
+         APP_DATA_DIRECTORY / "movielens_movies.csv.gz",
+         APP_DATA_DIRECTORY / "movielens_links.csv.gz"]
 
 
 @st.cache_data(show_spinner="Loading MovieLens ratings...")
@@ -114,6 +120,7 @@ def fitted_models():
         "tuned_matrix": tuned_matrix, "tuned_sparse": tuned_sparse,
         "tuned_knn": train_item_knn(tuned_sparse),
         "hybrid": fit_hybrid_model(train, movies, BEST_MIN_MOVIE_RATINGS),
+        "cluster": fit_cluster_model(train),
     }
 
 
@@ -214,29 +221,96 @@ def build_candidate_cache(train, cases, min_ratings, max_candidates):
                        if matrix.index[i] != seed]
     return cache
 
+def prepare_genre_vectors(movies):
+    """Create normalized movie genre vectors."""
+    genres = (
+        movies.set_index(ITEM_COL)["genres"]
+        .fillna("")
+        .str.get_dummies(sep="|")
+    )
 
-def evaluate_configuration(cases, cache, min_shared, candidates, popular_movies):
+    return pd.DataFrame(
+        normalize(genres.to_numpy(dtype=float)),
+        index=genres.index,
+        columns=genres.columns
+    )
+
+
+def calculate_genre_similarity(seed, recommendations, genre_vectors):
+    """Calculate average genre similarity to the seed movie."""
+    if seed not in genre_vectors.index:
+        return np.nan
+
+    valid_movies = [
+        movie_id for movie_id in recommendations
+        if movie_id in genre_vectors.index
+    ]
+
+    if not valid_movies:
+        return np.nan
+
+    similarities = (
+        genre_vectors.loc[valid_movies].to_numpy()
+        @ genre_vectors.loc[seed].to_numpy()
+    )
+
+    return similarities.mean()
+
+
+def evaluate_configuration(
+    cases, cache, min_shared, candidates,
+    popular_movies, genre_vectors=None
+):
     """Evaluate recommendations with fixed user histories."""
-    total_hits = total_liked = successful_users = total_recommendations = fallback_users = 0
+    total_hits = total_liked = successful_users = 0
+    total_recommendations = fallback_users = 0
+    genre_scores = []
+
     for case in cases:
         seen = case["seen"]
         neighbors = cache.get(case["seed"])
+
         if neighbors is None:
             fallback_users += 1
             recommendations = popular_movies.loc[
-                ~popular_movies[ITEM_COL].isin(seen), ITEM_COL].head(TOP_N).tolist()
+                ~popular_movies[ITEM_COL].isin(seen), ITEM_COL
+            ].head(TOP_N).tolist()
         else:
-            recommendations = [movie_id for movie_id, shared in neighbors[:candidates]
-                               if shared >= min_shared and movie_id not in seen][:TOP_N]
+            recommendations = [
+                movie_id for movie_id, shared in neighbors[:candidates]
+                if shared >= min_shared and movie_id not in seen
+            ][:TOP_N]
+
         hits = len(set(recommendations) & case["liked"])
         total_hits += hits
         total_liked += len(case["liked"])
         successful_users += int(hits > 0)
         total_recommendations += len(recommendations)
+
+        if genre_vectors is not None:
+            score = calculate_genre_similarity(
+                case["seed"], recommendations, genre_vectors
+            )
+
+            if not np.isnan(score):
+                genre_scores.append(score)
+
     n_users = len(cases)
-    return {"recall": total_hits / total_liked, "hit_rate": successful_users / n_users,
-            "avg_recommendations": total_recommendations / n_users,
-            "fallback_users": fallback_users, "users_evaluated": n_users}
+
+    results = {
+        "recall": total_hits / total_liked,
+        "hit_rate": successful_users / n_users,
+        "avg_recommendations": total_recommendations / n_users,
+        "fallback_users": fallback_users,
+        "users_evaluated": n_users
+    }
+
+    if genre_vectors is not None:
+        results["genre_similarity"] = (
+            np.mean(genre_scores) if genre_scores else np.nan
+        )
+
+    return results
 
 
 def fit_hybrid_model(ratings, movies, min_ratings=BEST_MIN_MOVIE_RATINGS):
@@ -310,6 +384,108 @@ def recommend_hybrid(models, movie_id, movies, weight=BEST_HYBRID_WEIGHT, n=TOP_
     )
 
 
+def create_clustering_features(ratings):
+    """Summarize observed ratings for each eligible movie."""
+    features = ratings.groupby(ITEM_COL)[RATING_COL].agg(
+        mean_rating="mean", rating_std="std", rating_count="count",
+        positive_ratio=lambda x: (x >= MIN_POSITIVE_RATING).mean(),
+        negative_ratio=lambda x: (x <= NEGATIVE_RATING).mean()
+    )
+    return features[features["rating_count"] >= CLUSTER_MIN_RATINGS].copy()
+
+
+def fit_cluster_model(ratings):
+    """Fit K-means and a cosine ANN index within each cluster."""
+    features = create_clustering_features(ratings)
+    X = features[CLUSTER_FEATURES].copy()
+    X["rating_count"] = np.log1p(X["rating_count"])
+    X = StandardScaler().fit_transform(X)
+    features["cluster"] = KMeans(n_clusters=BEST_K, n_init=20,
+                                  random_state=RANDOM_STATE).fit_predict(X)
+    indexes = {}
+    for cluster, group in features.groupby("cluster"):
+        matrix, sparse = create_movie_user_matrix(
+            ratings[ratings[ITEM_COL].isin(group.index)], CLUSTER_MIN_RATINGS
+        )
+        vectors = normalize(sparse).toarray().astype(np.float32)
+        index = hnswlib.Index(space="cosine", dim=vectors.shape[1])
+        index.init_index(max_elements=len(matrix), ef_construction=200, M=16,
+                         random_seed=RANDOM_STATE)
+        index.add_items(vectors, np.arange(len(matrix)))
+        index.set_ef(max(50, BEST_CANDIDATES + 1))
+        binary = sparse.copy()
+        binary.data = np.ones_like(binary.data)
+        indexes[cluster] = (matrix, vectors, binary, index)
+    return {"features": features, "X": X, "indexes": indexes}
+
+
+def find_cluster_neighbors(movie_id, fitted, candidates=BEST_CANDIDATES):
+    """Find similar movies within the seed movie's cluster."""
+    features = fitted["features"]
+    if movie_id not in features.index:
+        return []
+    matrix, vectors, binary, index = fitted["indexes"][features.loc[movie_id, "cluster"]]
+    seed = matrix.index.get_loc(movie_id)
+    indices, distances = index.knn_query(vectors[seed], k=min(candidates + 1, len(matrix)))
+    shared = (binary[indices[0]] @ binary[seed].T).toarray().ravel()
+    return [(matrix.index[i], int(count), float(1 - distance))
+            for i, count, distance in zip(indices[0], shared, distances[0])
+            if i != seed][:candidates]
+
+
+def recommend_cluster(models, movie_id, movies, n=TOP_N):
+    """Return cluster-based recommendations with poster metadata."""
+    neighbors = find_cluster_neighbors(movie_id, models["cluster"])
+    recommendations = pd.DataFrame(neighbors, columns=[ITEM_COL, "shared_users", "similarity"])
+    return (recommendations[recommendations["shared_users"] >= BEST_MIN_SHARED_USERS]
+            .head(n).merge(movies[[ITEM_COL, "title", "tmdbId"]], on=ITEM_COL, how="left")
+            [[ITEM_COL, "title", "tmdbId", "similarity", "shared_users"]].reset_index(drop=True))
+
+
+@st.cache_data(show_spinner="Evaluating movie clusters...")
+def clustering_results():
+    """Evaluate candidate cluster counts on the app training split."""
+    X = fitted_models()["cluster"]["X"]
+    rows = []
+    for k in K_VALUES:
+        model = KMeans(n_clusters=k, n_init=20, random_state=RANDOM_STATE)
+        labels = model.fit_predict(X)
+        rows.append({"k": k, "inertia": model.inertia_, "silhouette": silhouette_score(X, labels)})
+    return pd.DataFrame(rows)
+
+
+def show_cluster(models, results):
+    section("K-means + KNN", "Group movies by average rating, rating variability, and popularity, then search for similar rating patterns within each cluster using HNSW.")
+    features = models["cluster"]["features"]
+    scores = clustering_results()
+    left, right = st.columns(2)
+    with left:
+        fig = px.line(scores, x="k", y="inertia", markers=True, title="Elbow method")
+        fig.update_traces(line_color=BLUE)
+        st.plotly_chart(style(fig, "Number of clusters", "WCSS"), width="stretch")
+    with right:
+        fig = px.line(scores, x="k", y="silhouette", markers=True, title="Silhouette method")
+        fig.update_traces(line_color=GOLD)
+        st.plotly_chart(style(fig, "Number of clusters", "Silhouette score"), width="stretch")
+    section("Movie clusters", "Rating counts are log-transformed and all three features are standardized before clustering. K=3 was selected in the notebook.")
+    fig = px.scatter_3d(features, x="mean_rating", y="rating_std", z="rating_count",
+                        color=features["cluster"].astype(str), log_z=True, opacity=0.65,
+                        labels={"mean_rating": "Average rating", "rating_std": "Rating variability",
+                                "rating_count": "Number of ratings"})
+    fig.update_traces(marker=dict(size=3))
+    fig.update_layout(height=600, legend_title_text="Cluster", legend_itemsizing="constant")
+    st.plotly_chart(fig, width="stretch")
+    summary = features.groupby("cluster").agg(movie_count=("mean_rating", "size"),
+        mean_rating=("mean_rating", "mean"), rating_std=("rating_std", "mean"),
+        rating_count=("rating_count", "mean"), positive_ratio=("positive_ratio", "mean"),
+        negative_ratio=("negative_ratio", "mean")).reset_index()
+    table(summary.round(3))
+    section("Validation performance", "Results below use the app's training and validation split, not notebook cross-validation.")
+    left, right = st.columns(2)
+    left.metric("Hit Rate@10", f"{results['cluster']['hit_rate']:.2%}")
+    right.metric("Recall@10", f"{results['cluster']['recall']:.2%}")
+
+
 @st.cache_data(show_spinner="Evaluating the recommenders on validation users...")
 def evaluation_results():
     _, movies, train, val, _ = load_data()
@@ -332,6 +508,8 @@ def evaluation_results():
     rating_cache = build_candidate_cache(train, cases, BEST_MIN_MOVIE_RATINGS, BEST_CANDIDATES)
     rating_results = evaluate_configuration(cases, rating_cache, BEST_MIN_SHARED_USERS,
                                             BEST_CANDIDATES, models["popular"])
+    genre_vectors = prepare_genre_vectors(movies)
+
     hybrid = []
     for weight in RATING_WEIGHTS:
         hybrid_cache = {}
@@ -340,12 +518,25 @@ def evaluation_results():
             if seed not in hybrid_cache:
                 neighbors = find_hybrid_neighbors(seed, models["hybrid"], weight, BEST_CANDIDATES)
                 hybrid_cache[seed] = [(movie_id, shared) for movie_id, shared, _ in neighbors]
-        metrics = evaluate_configuration(cases, hybrid_cache, BEST_MIN_SHARED_USERS, BEST_CANDIDATES,
-                                         models["popular"])
+        metrics = evaluate_configuration(
+            cases,
+            hybrid_cache,
+            BEST_MIN_SHARED_USERS,
+            BEST_CANDIDATES,
+            models["popular"],
+            genre_vectors=genre_vectors
+            )
         hybrid.append({"rating_weight": weight, "genre_weight": 1 - weight, **metrics})
     hybrid = pd.DataFrame(hybrid)
+    cluster_cache = {}
+    for seed in {case["seed"] for case in cases}:
+        if seed in models["cluster"]["features"].index:
+            cluster_cache[seed] = [(movie_id, shared) for movie_id, shared, _ in
+                                   find_cluster_neighbors(seed, models["cluster"])]
+    cluster_results = evaluate_configuration(cases, cluster_cache, BEST_MIN_SHARED_USERS,
+                                             BEST_CANDIDATES, models["popular"])
     return {"baseline": baseline, "knn": knn, "tuning": tuning, "rating": rating_results,
-            "hybrid": hybrid}
+            "hybrid": hybrid, "cluster": cluster_results}
 
 
 def show_overview(ratings, movies, train, val, test, models):
@@ -360,8 +551,8 @@ def show_overview(ratings, movies, train, val, test, models):
         "- **How it's scored:** each user's top-rated training movie is the \"seed\". The model "
         "recommends 10 movies for it, and we check how many appear among the movies that user rated "
         "4+ stars in the validation set.\n"
-        "- **Three models:** a popularity baseline, item-based KNN on rating patterns, and a hybrid "
-        "KNN that also uses genres."
+        "- **Four models:** a popularity baseline, item-based KNN on rating patterns, and a hybrid "
+        "KNN that also uses genres, and K-means + KNN."
     )
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Ratings", f"{len(ratings):,}")
@@ -430,31 +621,103 @@ def show_tuning(results):
 
 
 def show_hybrid(results):
-    section("Hybrid KNN: ratings + genres",
-            "Similarity is a weighted mix of rating-pattern similarity and genre similarity. More "
-            "weight on genres finds movies of the same kind; more weight on ratings finds movies the "
-            "same people liked. Four weights were tested.")
-    hybrid = results["hybrid"]
-    fig = px.line(hybrid, x="rating_weight", y="hit_rate", markers=True,
-                  title="Hit Rate@10 by weight on rating patterns")
-    fig.update_traces(line_color=GOLD, line_width=2.5, marker_size=9)
-    fig.update_xaxes(tickvals=RATING_WEIGHTS, tickformat=".0%")
-    fig.update_yaxes(tickformat=".0%")
-    st.plotly_chart(style(fig, "Weight on rating patterns (the rest is genres)", "Hit Rate@10"),
-                    width="stretch")
-    table(hybrid[["rating_weight", "genre_weight", "recall", "hit_rate", "avg_recommendations"]].round(3))
+    section(
+        "Hybrid KNN: ratings + genres",
+        "Similarity is a weighted mix of rating-pattern similarity "
+        "and genre similarity. We evaluate the trade-off between "
+        "predictive performance and genre similarity."
+    )
+
+    hybrid = results["hybrid"].sort_values("rating_weight")
+
+    left, right = st.columns(2)
+
+    with left:
+        fig = px.line(
+            hybrid,
+            x="rating_weight",
+            y="hit_rate",
+            markers=True,
+            title="Predictive performance"
+        )
+
+        fig.update_traces(
+            line_color=BLUE,
+            line_width=2.5,
+            marker_size=9
+        )
+
+        fig.add_hline(
+            y=results["rating"]["hit_rate"],
+            line_dash="dash",
+            line_color="#94A3B8",
+            line_width=2.5,
+            opacity=1,
+            layer="above",
+            annotation_text="Ratings-only KNN",
+            annotation_position="bottom left",
+            annotation_font_color="#94A3B8"
+        )
+
+        fig.update_xaxes(tickformat=".0%", dtick=0.2)
+        fig.update_yaxes(tickformat=".0%")
+
+        st.plotly_chart(
+            style(fig, "Rating weight", "Hit Rate@10"),
+            width="stretch"
+        )
+
+    with right:
+        fig = px.line(
+            hybrid,
+            x="rating_weight",
+            y="genre_similarity",
+            markers=True,
+            title="Genre similarity"
+        )
+
+        fig.update_traces(
+            line_color=GOLD,
+            line_width=2.5,
+            marker_size=9
+        )
+
+        fig.update_xaxes(tickformat=".0%", dtick=0.2)
+        fig.update_yaxes(range=[0, 1])
+
+        st.plotly_chart(
+            style(fig, "Rating weight", "Genre Similarity@10"),
+            width="stretch"
+        )
+
+    section(
+        "Hybrid model performance",
+        "Compare predictive accuracy and genre similarity "
+        "across different rating and genre weights."
+    )
+
+    table(
+        hybrid[[
+            "rating_weight",
+            "genre_weight",
+            "recall",
+            "hit_rate",
+            "genre_similarity",
+            "avg_recommendations"
+        ]].round(3)
+    )
 
 
 def show_comparison(movies, models, results):
-    best_hybrid = results["hybrid"].loc[results["hybrid"]["hit_rate"].idxmax()]
+    best_hybrid = results["hybrid"].loc[results["hybrid"]["rating_weight"] == BEST_HYBRID_WEIGHT].iloc[0]
     comparison = pd.DataFrame({
-        "Model": ["Popularity baseline", "Ratings-only KNN", "Hybrid KNN"],
-        "Recall@10": [results["baseline"]["Recall@10"], results["rating"]["recall"], best_hybrid["recall"]],
+        "Model": ["Popularity baseline", "Ratings-only KNN", "Hybrid KNN", "K-means + KNN"],
+        "Recall@10": [results["baseline"]["Recall@10"], results["rating"]["recall"], best_hybrid["recall"], results["cluster"]["recall"]],
         "Hit Rate@10": [results["baseline"]["Hit Rate@10"], results["rating"]["hit_rate"],
-                        best_hybrid["hit_rate"]],
+                        best_hybrid["hit_rate"], results["cluster"]["hit_rate"]],
     })
     section("Model performance",
-            f"The ratings-only KNN uses the tuned settings. The hybrid uses its best weight "
+            f"The ratings-only KNN uses the tuned settings. The hybrid uses the notebook-selected weight "
             f"({best_hybrid['rating_weight']:.0%} ratings, {best_hybrid['genre_weight']:.0%} genres).")
     table(comparison.round(3))
     fig = px.bar(comparison, x="Model", y="Hit Rate@10", text_auto=".1%", title="Hit Rate@10 by model")
@@ -462,11 +725,12 @@ def show_comparison(movies, models, results):
     fig.update_yaxes(tickformat=".0%")
     st.plotly_chart(style(fig, "", "Hit Rate@10"), width="stretch")
 
-    section("Recommendations for Toy Story (1995)", "The same seed movie, three models.")
+    section("Recommendations for Toy Story (1995)", "The same seed movie, four models.")
     table(pd.DataFrame({
         "Popularity baseline": recommend_popular_movies(models["popular"], movies, exclude_movie_id=1)["title"],
         "Ratings-only KNN": recommend_tuned_knn(models, 1, movies)["title"],
         "Hybrid KNN": recommend_hybrid(models, 1, movies)["title"],
+        "K-means + KNN": recommend_cluster(models, 1, movies)["title"],
     }))
 
 def display_movie_posters(recommendations, columns_per_row=5):
@@ -537,6 +801,7 @@ def show_try_it(movies, models):
 
     knn = recommend_tuned_knn(models, movie_id, movies)
     hybrid = recommend_hybrid(models, movie_id, movies)
+    cluster = recommend_cluster(models, movie_id, movies)
 
     poster_tab, table_tab = st.tabs([
         "Movie recommendations",
@@ -556,6 +821,14 @@ def show_try_it(movies, models):
         )
         display_movie_posters(hybrid)
 
+        st.divider()
+        st.subheader("K-means + KNN")
+        st.caption("Similar rating patterns within the same movie cluster")
+        if cluster.empty:
+            st.info("No eligible recommendations in this cluster.")
+        else:
+            display_movie_posters(cluster)
+
     with table_tab:
         display_columns = ["title", "similarity", "shared_users"]
 
@@ -565,7 +838,7 @@ def show_try_it(movies, models):
             "shared_users": "Shared users"
         }
 
-        left, right = st.columns(2)
+        left, right, third = st.columns(3)
 
         with left:
             st.markdown("**Ratings-only KNN**")
@@ -581,16 +854,20 @@ def show_try_it(movies, models):
                 column_config=column_config
             )
 
+        with third:
+            st.markdown("**K-means + KNN**")
+            table(cluster[display_columns].round(3), column_config=column_config)
+
 
 def render():
     page_header("Movie recommender",
                 "Item-based KNN on MovieLens ratings: movies people rated alike, plus a version that "
-                "also uses genres.")
+                "also uses genres and a clustering-based model.")
     if missing_files(FILES, "Run `notebooks/movie_rate_data.ipynb`, then `python build_app_data.py`."):
         return
     ratings, movies, train, val, test = load_data()
     models = fitted_models()
-    choice = subpages(["Overview", "Baseline and KNN", "Tuning", "Hybrid model", "Comparison", "Try it"],
+    choice = subpages(["Overview", "Baseline and KNN", "Tuning", "Hybrid model", "K-means model", "Comparison", "Try it"],
                       key="recommender_section")
     if choice == "Overview":
         show_overview(ratings, movies, train, val, test, models)
@@ -600,6 +877,8 @@ def render():
         show_tuning(evaluation_results())
     elif choice == "Hybrid model":
         show_hybrid(evaluation_results())
+    elif choice == "K-means model":
+        show_cluster(models, evaluation_results())
     elif choice == "Comparison":
         show_comparison(movies, models, evaluation_results())
     else:
