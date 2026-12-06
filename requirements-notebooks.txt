@@ -1,0 +1,6 @@
+# Extra packages for the notebooks in notebooks/ (install requirements.txt as well).
+-r requirements.txt
+kagglehub
+matplotlib
+seaborn
+hnswlib

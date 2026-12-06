@@ -20,7 +20,7 @@ from statsmodels.stats.diagnostic import het_breuschpagan
 from statsmodels.stats.multicomp import pairwise_tukeyhsd
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 
-from app_pages.ui import (PROCESSED_DIRECTORY, missing_files, page_header, section, style,
+from app_pages.ui import (APP_DATA_DIRECTORY, missing_files, page_header, section, style,
                           subpages, table)
 
 MIN_VOTES = 1_000
@@ -29,15 +29,15 @@ ERAS = ["Old", "Middle", "New"]
 ERA_LABELS = {"Old": "Old (before 1980)", "Middle": "Middle (1980-1999)", "New": "New (2000+)"}
 # Eras are ordered, so one hue from dark (oldest) to light (newest)
 ERA_COLORS = {"Old": "#0b3d78", "Middle": "#2a78d6", "New": "#86b6ec"}
-FILES = [PROCESSED_DIRECTORY / "imdb_cleaned.csv", PROCESSED_DIRECTORY / "oscars_cleaned.csv"]
+FILES = [APP_DATA_DIRECTORY / "imdb.csv.gz", APP_DATA_DIRECTORY / "oscars.csv.gz"]
 FEATURE_LABELS = {"popularity_pct": "Popularity within era (0 to 1)", "runtime_hours": "Runtime (per hour)",
                   "oscar_nominated": "Oscar nominated", "SciFi": "Sci-Fi"}
 
 
 @st.cache_data(show_spinner="Loading IMDb movies...")
 def load_movies():
-    imdb = pd.read_csv(PROCESSED_DIRECTORY / "imdb_cleaned.csv")
-    oscars = pd.read_csv(PROCESSED_DIRECTORY / "oscars_cleaned.csv")
+    imdb = pd.read_csv(APP_DATA_DIRECTORY / "imdb.csv.gz")
+    oscars = pd.read_csv(APP_DATA_DIRECTORY / "oscars.csv.gz")
 
     film_nominations = oscars[~oscars["Class"].isin(["SciTech", "Special"])].dropna(subset=["FilmId"])
     oscar_nominations = (
@@ -512,7 +512,7 @@ def render():
                 "Comparing old, middle, and new movies on fair terms, then modeling what drives "
                 "ratings in each era.")
     if missing_files(FILES, "Run `notebooks/movie_dataset.ipynb` and then "
-                            "`notebooks/movie_data_wrangling.ipynb` to create them."):
+                            "`notebooks/movie_data_wrangling.ipynb`, then `python build_app_data.py`."):
         return
     movies, _ = load_movies()
     choice = subpages(["Overview", "Comparing the eras", "Models", "Effects by era", "Model checks",

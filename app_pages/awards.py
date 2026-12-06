@@ -16,7 +16,7 @@ from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from app_pages.ui import (BLUE, GOLD, PROCESSED_DIRECTORY, RAW_DIRECTORY, missing_files,
+from app_pages.ui import (BLUE, GOLD, APP_DATA_DIRECTORY, missing_files,
                           page_header, section, style, subpages, table)
 
 FIRST_YEAR = 1950
@@ -34,17 +34,17 @@ PRE_NUMERIC = ["budget", "cast_count", "crew_count", "n_directors", "vfx_crew", 
 TMDB_FIELDS = ["imdb_id", "popularity", "cast_count", "crew_count", "n_directors",
                "vfx_crew", "review_total", "budget", "revenue", "vote_average", "vote_count"]
 
-FILES = [PROCESSED_DIRECTORY / "oscars_cleaned.csv", PROCESSED_DIRECTORY / "imdb_cleaned.csv",
-         RAW_DIRECTORY / "tmdb_movies.csv", PROCESSED_DIRECTORY / "review_features_by_movie.csv"]
+FILES = [APP_DATA_DIRECTORY / "oscars.csv.gz", APP_DATA_DIRECTORY / "imdb.csv.gz",
+         APP_DATA_DIRECTORY / "tmdb_movies.csv.gz", APP_DATA_DIRECTORY / "review_features_by_movie.csv.gz"]
 
 
 @st.cache_data(show_spinner="Building the candidate pool and imputing missing values...")
 def build_data():
-    oscars = pd.read_csv(PROCESSED_DIRECTORY / "oscars_cleaned.csv")
-    imdb = pd.read_csv(PROCESSED_DIRECTORY / "imdb_cleaned.csv", dtype={"tconst": "str"})
+    oscars = pd.read_csv(APP_DATA_DIRECTORY / "oscars.csv.gz")
+    imdb = pd.read_csv(APP_DATA_DIRECTORY / "imdb.csv.gz", dtype={"tconst": "str"})
 
-    movies = pd.read_csv(RAW_DIRECTORY / "tmdb_movies.csv", usecols=["tmdb_id", "imdb_id"])
-    review_features = pd.read_csv(PROCESSED_DIRECTORY / "review_features_by_movie.csv")
+    movies = pd.read_csv(APP_DATA_DIRECTORY / "tmdb_movies.csv.gz", usecols=["tmdb_id", "imdb_id"])
+    review_features = pd.read_csv(APP_DATA_DIRECTORY / "review_features_by_movie.csv.gz")
     bridge = movies.dropna(subset=["imdb_id"]).drop_duplicates("imdb_id")[["imdb_id", "tmdb_id"]]
     review_by_imdb = bridge.merge(review_features, on="tmdb_id", how="inner")
 
@@ -58,7 +58,7 @@ def build_data():
     films["nominated"] = films["tconst"].isin(nominated_ids).astype(int)
     model_rows = films.dropna(subset=["runtimeMinutes", "averageRating", "numVotes", "genres"]).copy()
 
-    tmdb = pd.read_csv(RAW_DIRECTORY / "tmdb_movies.csv", usecols=TMDB_FIELDS)
+    tmdb = pd.read_csv(APP_DATA_DIRECTORY / "tmdb_movies.csv.gz", usecols=TMDB_FIELDS)
     tmdb[["budget", "revenue"]] = tmdb[["budget", "revenue"]].replace(0, np.nan)
     tmdb = tmdb.dropna(subset=["imdb_id"])
     pool = model_rows.merge(tmdb, left_on="tconst", right_on="imdb_id", how="inner", validate="m:1")
@@ -368,7 +368,7 @@ def render():
                 "Logistic regression for a Best Picture nomination, with everything we know about a "
                 "film and with pre-production information only.")
     if missing_files(FILES, "Run `notebooks/tmdb_pull.ipynb` and then `notebooks/review_features.ipynb`, "
-                            "or copy the files from a teammate."):
+                            "then `python build_app_data.py`."):
         return
     built = build_data()
     results = model_results()

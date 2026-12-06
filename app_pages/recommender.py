@@ -11,7 +11,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import normalize
 
-from app_pages.ui import (BLUE, GOLD, PROCESSED_DIRECTORY, missing_files, page_header, section,
+from app_pages.ui import (BLUE, GOLD, APP_DATA_DIRECTORY, missing_files, page_header, section,
                           style, subpages, table)
 from app_pages.tmdb import get_movie_poster
 
@@ -38,21 +38,21 @@ BEST_MIN_SHARED_USERS = 5
 BEST_CANDIDATES = 200
 BEST_HYBRID_WEIGHT = 0.90
 
-FILES = [PROCESSED_DIRECTORY / "movielens_ratings_cleaned.csv",
-         PROCESSED_DIRECTORY / "movielens_movies_cleaned.csv"]
+FILES = [APP_DATA_DIRECTORY / "movielens_ratings.csv.gz",
+         APP_DATA_DIRECTORY / "movielens_movies.csv.gz"]
 
 
 @st.cache_data(show_spinner="Loading MovieLens ratings...")
 def load_data():
     """Load movie data, attach TMDB IDs, and split ratings."""
     ratings = pd.read_csv(
-        PROCESSED_DIRECTORY / "movielens_ratings_cleaned.csv"
+        APP_DATA_DIRECTORY / "movielens_ratings.csv.gz"
     )
     movies = pd.read_csv(
-        PROCESSED_DIRECTORY / "movielens_movies_cleaned.csv"
+        APP_DATA_DIRECTORY / "movielens_movies.csv.gz"
     )
     links = pd.read_csv(
-        PROCESSED_DIRECTORY.parent / "raw" / "movielens" / "links.csv",
+        APP_DATA_DIRECTORY / "movielens_links.csv.gz",
         usecols=[ITEM_COL, "tmdbId"]
     )
 
@@ -586,7 +586,7 @@ def render():
     page_header("Movie recommender",
                 "Item-based KNN on MovieLens ratings: movies people rated alike, plus a version that "
                 "also uses genres.")
-    if missing_files(FILES, "Run `notebooks/movie_rate_data.ipynb` to download and save them."):
+    if missing_files(FILES, "Run `notebooks/movie_rate_data.ipynb`, then `python build_app_data.py`."):
         return
     ratings, movies, train, val, test = load_data()
     models = fitted_models()

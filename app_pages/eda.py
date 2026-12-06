@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from app_pages.ui import (BLUE, GOLD, PROCESSED_DIRECTORY, page_header, section, style, subpages,
+from app_pages.ui import (BLUE, GOLD, APP_DATA_DIRECTORY, page_header, section, style, subpages,
                           table)
 
 MIN_VOTES = 1_000
@@ -12,7 +12,7 @@ MIN_VOTES = 1_000
 @st.cache_data
 def load_imdb():
     imdb = pd.read_csv(
-        PROCESSED_DIRECTORY / "imdb_cleaned.csv",
+        APP_DATA_DIRECTORY / "imdb.csv.gz",
         usecols=["tconst", "primaryTitle", "startYear", "runtimeMinutes", "genres", "averageRating",
                  "numVotes"],
     )
@@ -22,7 +22,7 @@ def load_imdb():
 
 @st.cache_data
 def load_oscars():
-    oscars = pd.read_csv(PROCESSED_DIRECTORY / "oscars_cleaned.csv")
+    oscars = pd.read_csv(APP_DATA_DIRECTORY / "oscars.csv.gz")
     oscars["decade"] = oscars["Year"] // 10 * 10
     return oscars
 
@@ -45,7 +45,7 @@ def oscar_films(oscars):
 
 @st.cache_data
 def load_tmdb():
-    tmdb = pd.read_csv(PROCESSED_DIRECTORY / "tmdb_top10_per_year.csv")
+    tmdb = pd.read_csv(APP_DATA_DIRECTORY / "tmdb_top10_per_year.csv.gz")
     tmdb["year"] = pd.to_datetime(tmdb["release_date"], errors="coerce").dt.year
     tmdb["decade"] = tmdb["year"] // 10 * 10
     # TMDB records an unknown budget or revenue as 0

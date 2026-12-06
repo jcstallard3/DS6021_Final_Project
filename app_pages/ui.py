@@ -4,9 +4,8 @@ from pathlib import Path
 import streamlit as st
 
 PROJECT_DIRECTORY = Path(__file__).parent.parent
-DATA_DIRECTORY = PROJECT_DIRECTORY / "data"
-RAW_DIRECTORY = DATA_DIRECTORY / "raw"
-PROCESSED_DIRECTORY = DATA_DIRECTORY / "processed"
+# Slim copies of the data the app uses, made by build_app_data.py from data/ (which is gitignored)
+APP_DATA_DIRECTORY = PROJECT_DIRECTORY / "app_data"
 
 # IMDb-style look on white: bright yellow for page accents, darker gold and blue for chart marks
 # (bright yellow is too faint for thin lines on white)
