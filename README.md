@@ -6,7 +6,7 @@ Final project for DS 6021, using IMDb, Oscar, TMDB and MovieLens data to test wh
 are rated higher on fair terms, what predicts a Best Picture nomination, and how to recommend films
 from rating patterns.
 
-Findings and limitations are in [CONCLUSIONS.md](CONCLUSIONS.md). The app is at **[APP URL]**.
+Findings and limitations are in the presentation and on the app's pages: **[APP URL]**.
 
 ## Repository map
 
