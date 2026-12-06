@@ -37,9 +37,10 @@ you changed or rejected.]
 
 ## 3. How we tested the AI-generated code
 
-- Every notebook was re-executed end to end on 6 December 2026. The processed files reproduced byte
-  for byte: `imdb_cleaned.csv` 56,406,496 bytes, `oscars_cleaned.csv` 1,954,900,
-  `review_features.csv` 3,673,465 and `review_features_by_movie.csv` 1,862,908.
+- Every notebook was re-executed end to end on 6 December 2026. `imdb_cleaned.csv` and
+  `oscars_cleaned.csv` reproduced byte for byte, 56,406,496 and 1,954,900 bytes. The review files
+  changed when the TMDB pull was refreshed the same day and the new reviews were scored, which is why
+  the Oscar outputs differ slightly from the morning run.
 - The TMDB pull was checked against its own output: 23,915 films with no duplicate `tmdb_id`, and
   27,346 reviews across 11,581 films. The pull appends each finished film to `pull.jsonl` and skips
   films already on disk when it is rerun, so a rerun fetches only new films and resumes an
