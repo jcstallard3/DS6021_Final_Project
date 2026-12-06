@@ -7,11 +7,11 @@ Group 7: Carlos Orellana, Jacob Stallard, Conor Stewart
 ### Conor
 
 I used an agentic assistant, Hermes, running DeepSeek V4.1 on OpenRouter and Qwen3.8 Flash Next on a
-local server, as a coding assistant. With its help I created most of the code in my notebooks: the
-TMDB request loop with its timeouts and resume logic, the cleaning steps, the era and Oscar models,
-and the review scoring loop built around a lexicon-to-category mapping I designed. The notebook
-headers, the chart captions and the README I created with the same assistance, and every figure and
-path in those was checked against the cell or file it describes.
+local server, as a coding assistant. With its help I created most of the code in my three notebooks:
+the TMDB request loop with its timeouts and resume logic, the review scoring loop built around a
+lexicon-to-category mapping I designed, and the Oscar model from candidate pool through holdout
+evaluation. The notebook headers, the chart captions and the README I created with the same
+assistance, and every figure and path in those was checked against the cell or file it describes.
 
 ### Jacob
 
@@ -27,14 +27,13 @@ you changed or rejected.]
 | File | What was AI-generated or AI-edited | Reviewed by |
 |---|---|---|
 | `notebooks/tmdb_pull.ipynb` | Written with AI assistance: request loop, pagination, batching, timeouts, resume from `pull.jsonl`, CSV flattening | Conor |
-| `notebooks/movie_data_wrangling.ipynb` | Written with AI assistance: most of the cleaning code; the IMDb ratings section is marked inline in the notebook | Conor |
 | `notebooks/review_features.ipynb` | Written with AI assistance: the scoring loop and length normalisation. The lexicon-to-category mapping is Conor's own design | Conor |
-| `notebooks/era_comparison.ipynb` | Written with AI assistance: ANOVA, Tukey, OLS/Ridge/Lasso, cross-validation, holdout checks | Conor |
 | `notebooks/award_modeling.ipynb` | Written with AI assistance: candidate pool, imputation, penalty selection, holdout evaluation | Conor |
 | `notebooks/*.ipynb`, header cells and chart captions | Created with the help of AI; figures checked against each notebook's output | Conor |
 | `README.md`, `AI_USE.md` | Created with the help of AI; every path, count and command checked against the repository | Conor |
 | `app.py`, `app_pages/*.py` | [JACOB: what was AI-generated, and what you wrote or changed] | Jacob |
-| `notebooks/movie_rating_knn.ipynb` | [CARLOS: what was AI-generated] | Carlos |
+| `notebooks/era_comparison.ipynb`, `movie_eda.ipynb`, `tmdb_top10_pull.ipynb` | [JACOB: what was AI-written] | Jacob |
+| `notebooks/movie_dataset.ipynb`, `movie_data_wrangling.ipynb`, `movie_rate_data.ipynb`, `movie_rate_eda.ipynb`, `movie_rating_knn.ipynb` | [CARLOS: what was AI-written] | Carlos |
 
 ## 3. How we tested the AI-generated code
 
