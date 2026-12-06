@@ -744,7 +744,7 @@ def display_movie_posters(recommendations, columns_per_row=5):
                 poster = get_movie_poster(movie["tmdbId"])
 
                 if poster:
-                    st.image(poster, use_container_width=True)
+                    st.image(poster, width="stretch")
                 else:
                     st.caption("Poster unavailable")
 
@@ -760,7 +760,7 @@ def display_selected_movie(movie):
 
     with left:
         if poster:
-            st.image(poster, use_container_width=True)
+            st.image(poster, width="stretch")
         else:
             st.caption("Poster unavailable")
 

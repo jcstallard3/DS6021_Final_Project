@@ -242,12 +242,14 @@ def prediction_model():
     return smf.ols(formulas(features)["Era x features"], data=train).fit(), genre_columns
 
 
-def era_lines(data, x_title, y_title, title):
+def era_lines(data, x_title, y_title, title, every_tick=False):
     fig = go.Figure()
     for era in ERAS:
         fig.add_trace(go.Scatter(x=data.index, y=data[era], mode="lines+markers", name=ERA_LABELS[era],
                                  line={"color": ERA_COLORS[era], "width": 2.5}, marker={"size": 8}))
     fig.update_layout(title=title, legend={"orientation": "h", "y": -0.25})
+    if every_tick:
+        fig.update_xaxes(tickmode="linear", dtick=1)
     return style(fig, x_title, y_title)
 
 
@@ -300,14 +302,17 @@ def show_comparison():
             "eras are nearly tied.")
     st.plotly_chart(era_lines(percentiles.T, "Percentile within the era", "IMDb rating",
                               "IMDb rating at each percentile, by era"), width="stretch")
-    table(percentiles.reset_index().assign(era=lambda df: df["era"].map(ERA_LABELS)))
+    table(percentiles.reset_index().assign(era=lambda df: df["era"].map(ERA_LABELS)),
+          column_config={"era": "Era", **{column: st.column_config.NumberColumn(format="%.1f")
+                                          for column in percentiles.columns}})
 
     section("2. At each level of popularity within the era",
             "Movies at the same popularity rank in their own era, from least voted (1) to most voted "
             "(10). Old movies rate higher at every level, and the gap is largest for the most "
             "popular movies.")
     st.plotly_chart(era_lines(by_popularity, "Popularity decile within the era (10 = most voted)",
-                              "Median IMDb rating", "Median IMDb rating by popularity within the era"),
+                              "Median IMDb rating", "Median IMDb rating by popularity within the era",
+                              every_tick=True),
                     width="stretch")
 
     section("3. Are the differences real?",
@@ -348,17 +353,24 @@ def show_models(results):
         "- **Era x features:** also lets each input's effect differ by era (interaction terms)."
     )
     cv = results["cv"]
-    fig = px.bar(cv[cv["Estimator"].isin(["Mean", "OLS"])], x="Model", y="CV RMSE",
-                 title="Cross-validated RMSE (OLS)", text_auto=".3f")
-    fig.update_traces(marker_color=ERA_COLORS["Middle"])
-    fig.update_yaxes(range=[0.8, 1.2])
-    st.plotly_chart(style(fig, "", "CV RMSE"), width="stretch")
+    # Dots, not bars: the differences are small, and bars would need an axis starting at zero
+    ols = cv[cv["Estimator"].isin(["Mean", "OLS"])].iloc[::-1]
+    fig = go.Figure(go.Scatter(
+        x=ols["CV RMSE"], y=ols["Model"], mode="markers+text", text=ols["CV RMSE"].map("{:.3f}".format),
+        textposition="top center", marker={"color": ERA_COLORS["Middle"], "size": 13},
+        hovertemplate="%{y}: %{x:.4f}<extra></extra>"))
+    fig.update_layout(title="Cross-validated RMSE (OLS), lower is better", height=320)
+    fig.update_xaxes(range=[0.9, 1.2], showgrid=True, gridcolor="#eeeeee")
+    fig.update_yaxes(showgrid=False, range=[-0.5, len(ols) - 0.4])  # room for the top label
+    st.plotly_chart(style(fig, "CV RMSE", ""), width="stretch")
     wide = cv.pivot(index="Model", columns="Estimator", values="CV RMSE")
     wide.insert(0, "Inputs", cv.groupby("Model")["Inputs"].first())
     wide = wide.loc[["Baseline", "No era", "Era", "Era x features"], ["Inputs", "OLS", "Ridge", "Lasso"]]
     wide.loc["Baseline", "OLS"] = cv.loc[cv["Model"] == "Baseline", "CV RMSE"].iloc[0]  # predicts the mean
-    table(wide.reset_index(), column_config={
-        name: st.column_config.NumberColumn(format="%.4f") for name in ["OLS", "Ridge", "Lasso"]})
+    # Formatted as text so the baseline's empty Ridge and Lasso cells show a dash, not "None"
+    for column in ["OLS", "Ridge", "Lasso"]:
+        wide[column] = wide[column].map(lambda value: "—" if pd.isna(value) else f"{value:.4f}")
+    table(wide.reset_index().astype({"Inputs": str}))
     st.caption("CV RMSE for each model and estimator (the baseline just predicts the average). Ridge "
                "and lasso match OLS to four decimals: with about 39,000 training movies and at most 47 "
                "inputs, there is no overfitting for the penalty to fix, so the final model is plain "
@@ -371,11 +383,12 @@ def show_models(results):
             "against them.")
     reference = pd.DataFrame([{"Era": "New (2000+)", "Rating gap vs. new movies": 0.0,
                                "Robust 95% CI": "reference group"}])
-    table(pd.concat([results["era_gap"], reference], ignore_index=True), column_config={
-        "Rating gap vs. new movies": st.column_config.NumberColumn(format="%+.3f"),
-        "95% CI low": st.column_config.NumberColumn(format="%.3f"),
-        "95% CI high": st.column_config.NumberColumn(format="%.3f"),
-    })
+    gaps = pd.concat([results["era_gap"], reference], ignore_index=True)
+    # Formatted as text so the reference row's empty CI cells show a dash, not "None"
+    for column, pattern in [("Rating gap vs. new movies", "{:+.3f}"), ("95% CI low", "{:.3f}"),
+                            ("95% CI high", "{:.3f}")]:
+        gaps[column] = gaps[column].map(lambda value: "—" if pd.isna(value) else pattern.format(value))
+    table(gaps)
 
 
 def show_effects(results):
@@ -410,8 +423,9 @@ def show_effects(results):
 
     wide = coefficients.pivot(index="label", columns="era", values="coefficient")[ERAS].loc[order[::-1]]
     wide["Change, old to new"] = wide["New"] - wide["Old"]
-    table(wide.reset_index().rename(columns={"label": "Input", **ERA_LABELS}).round(2),
-          height=(len(wide) + 1) * 35 + 3)
+    wide = wide.reset_index().rename(columns={"label": "Input", **ERA_LABELS})
+    table(wide, height=(len(wide) + 1) * 35 + 3, column_config={
+        column: st.column_config.NumberColumn(format="%+.2f") for column in wide.columns[1:]})
 
 
 def show_checks(results):
@@ -429,7 +443,8 @@ def show_checks(results):
     folds = results["folds"].copy()
     folds.loc["Mean"] = folds.mean()
     folds.loc["Standard deviation"] = folds.iloc[:5].std()
-    table(folds.reset_index().rename(columns={"index": "Fold"}).round(4))
+    table(folds.reset_index().rename(columns={"index": "Fold"}), column_config={
+        column: st.column_config.NumberColumn(format="%.4f") for column in folds.columns})
 
     penalties = results["penalties"]
     section("3. Why ridge and lasso match OLS")
@@ -467,15 +482,51 @@ def show_checks(results):
 
     section("5. Do the results depend on where the eras are cut?",
             "The same Era model with different cutoffs between Old, Middle, and New.")
-    table(results["cutoffs"].round(3))
+    table(results["cutoffs"], column_config={
+        column: st.column_config.NumberColumn(format="%+.3f") for column in ["Old gap vs. new",
+                                                                           "Middle gap vs. new"]})
+
+def show_findings(results):
+    """The answer to the question, with every number pulled from the results above."""
+    _, percentiles, _, _ = era_comparison()
+    gap = results["era_gap"]["Rating gap vs. new movies"]
+    old_gap, middle_gap = gap.iloc[0], gap.iloc[1]
+    cutoff_gaps = results["cutoffs"]["Old gap vs. new"]
+    effect = results["coefficients"].set_index(["era", "feature"])["coefficient"]
+    cv = results["cv"].query("Estimator == 'OLS'").set_index("Model")["CV RMSE"]
+    folds = results["folds"]
+    every_fold = (folds["Era"] < folds["No era"]).all() and (folds["Era x features"] < folds["Era"]).all()
+
+    section("What we found")
+    st.markdown(
+        f"1. **Yes, older movies rate higher, even on fair terms.** With popularity within the era, "
+        f"runtime, genres, and Oscar status held equal, movies from before 1980 rate "
+        f"**{old_gap:+.2f} points** higher than movies from 2000 on, and 1980-1999 movies "
+        f"**{middle_gap:+.2f}**. The gap holds with robust standard errors and when the era cutoffs move "
+        f"({cutoff_gaps.min():+.2f} to {cutoff_gaps.max():+.2f}).\n"
+        f"2. **The gap comes from the bottom, not the top.** The worst-rated 10% of old movies average "
+        f"{percentiles.loc['Old', '10%']:.1f} against {percentiles.loc['New', '10%']:.1f} for new ones, "
+        f"but the best 1% are about tied ({percentiles.loc['Old', '99%']:.1f} vs. "
+        f"{percentiles.loc['New', '99%']:.1f}). Old movies don't have better classics; they have fewer "
+        f"weak movies left on IMDb, which is what survivorship would produce.\n"
+        f"3. **What earns a high rating has changed.** An Oscar nomination adds "
+        f"{effect['Old', 'oscar_nominated']:+.2f} points for an old movie but "
+        f"{effect['New', 'oscar_nominated']:+.2f} for a new one, and each extra hour of runtime adds "
+        f"{effect['Old', 'runtime_hours']:+.2f} vs. {effect['New', 'runtime_hours']:+.2f}. Horror "
+        f"rates lower in every era.\n"
+        f"4. **Knowing the era improves predictions, but only a little.** CV RMSE drops from "
+        f"{cv['No era']:.3f} to {cv['Era']:.3f} with the era and {cv['Era x features']:.3f} with era "
+        f"interactions{', better in every fold' if every_fold else ''}. The holdout R-squared is "
+        f"{results['holdout']['r2']:.2f}, so most of what drives a rating isn't in these inputs."
+    )
 
     section("Limitations")
     st.markdown(
         "- **Survivorship:** old movies with 1,000+ votes are already the ones people chose to watch "
-        "decades later.\n"
+        "decades later. Ranking popularity within each era reduces this but can't remove it.\n"
         "- **Today's raters:** IMDb ratings mostly come from people watching now, not audiences at "
         "release.\n"
-        "- **\"Better\" means IMDb rating.** Budget and critic scores aren't in this model yet."
+        "- **\"Better\" means IMDb rating.** Budget and critic scores aren't in this model."
     )
 
 
@@ -516,7 +567,7 @@ def render():
         return
     movies, _ = load_movies()
     choice = subpages(["Overview", "Comparing the eras", "Models", "Effects by era", "Model checks",
-                       "Try it"], key="era_section")
+                       "Findings", "Try it"], key="era_section")
     if choice == "Overview":
         show_overview(movies)
     elif choice == "Comparing the eras":
@@ -527,5 +578,7 @@ def render():
         show_effects(model_results())
     elif choice == "Model checks":
         show_checks(model_results())
+    elif choice == "Findings":
+        show_findings(model_results())
     else:
         show_try_it()
