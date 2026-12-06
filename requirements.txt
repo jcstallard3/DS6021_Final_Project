@@ -10,3 +10,6 @@ statsmodels>=0.14.4
 patsy>=0.5.6
 requests
 python-dotenv
+# Fast approximate search for the recommender clusters. Prebuilt only for Python <= 3.12;
+# on newer Python the page falls back to exact search, so it still works.
+chroma-hnswlib; python_version < "3.13"

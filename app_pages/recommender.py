@@ -9,7 +9,27 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import normalize, StandardScaler
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
-import hnswlib
+
+try:
+    import hnswlib  # approximate search; installs from chroma-hnswlib (Python <= 3.12)
+except ImportError:  # e.g. a newer Python with no prebuilt wheel
+    hnswlib = None
+
+
+class ExactCosineIndex:
+    """Exact cosine search with the same knn_query interface as an hnswlib index.
+
+    Used when hnswlib can't be installed. Each cluster holds at most a few thousand
+    movies, so comparing against every movie is fast.
+    """
+
+    def __init__(self, vectors):
+        self.vectors = vectors  # rows are already L2-normalized
+
+    def knn_query(self, vector, k):
+        distances = 1 - self.vectors @ vector
+        nearest = np.argsort(distances, kind="stable")[:k]
+        return nearest[np.newaxis, :], distances[nearest][np.newaxis, :]
 
 from app_pages.ui import (BLUE, GOLD, APP_DATA_DIRECTORY, missing_files, page_header, section,
                           style, subpages, table)
@@ -408,11 +428,14 @@ def fit_cluster_model(ratings):
             ratings[ratings[ITEM_COL].isin(group.index)], CLUSTER_MIN_RATINGS
         )
         vectors = normalize(sparse).toarray().astype(np.float32)
-        index = hnswlib.Index(space="cosine", dim=vectors.shape[1])
-        index.init_index(max_elements=len(matrix), ef_construction=200, M=16,
-                         random_seed=RANDOM_STATE)
-        index.add_items(vectors, np.arange(len(matrix)))
-        index.set_ef(max(50, BEST_CANDIDATES + 1))
+        if hnswlib is None:
+            index = ExactCosineIndex(vectors)
+        else:
+            index = hnswlib.Index(space="cosine", dim=vectors.shape[1])
+            index.init_index(max_elements=len(matrix), ef_construction=200, M=16,
+                             random_seed=RANDOM_STATE)
+            index.add_items(vectors, np.arange(len(matrix)))
+            index.set_ef(max(50, BEST_CANDIDATES + 1))
         binary = sparse.copy()
         binary.data = np.ones_like(binary.data)
         indexes[cluster] = (matrix, vectors, binary, index)
