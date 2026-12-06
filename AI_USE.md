@@ -20,20 +20,21 @@ you changed or rejected.]
 
 ### Carlos
 
-[1 to 2 sentences on the KNN and K-means work.]
+I used ChatGPT to assist with code generation, refine the logic of my initial design, and suggest alternative approaches in the Movie Rating KNN notebook (which contains the three recommendation models), the TMDB notebook (which handles API calls), and the some of data wrangling notebook. I verified the correctness of the code by ensuring it followed my original design and reviewing the results, and found AI particularly helpful for cleaning up code and exploring alternative approaches when designing my models.
 
 ## 2. Where AI-generated or AI-edited code lives
 
-| File | What was AI-generated or AI-edited | Reviewed by |
-|---|---|---|
-| `notebooks/tmdb_pull.ipynb` | Written with AI assistance: request loop, pagination, batching, timeouts, resume from `pull.jsonl`, CSV flattening | Conor |
-| `notebooks/review_features.ipynb` | Written with AI assistance: the scoring loop and length normalisation. The lexicon-to-category mapping is Conor's own design | Conor |
-| `notebooks/award_modeling.ipynb` | Written with AI assistance: candidate pool, imputation, penalty selection, holdout evaluation | Conor |
-| `notebooks/*.ipynb`, header cells and chart captions | Created with the help of AI; figures checked against each notebook's output | Conor |
-| `README.md`, `AI_USE.md` | Created with the help of AI; every path, count and command checked against the repository | Conor |
-| `app.py`, `app_pages/*.py` | [JACOB: what was AI-generated, and what you wrote or changed] | Jacob |
-| `notebooks/era_comparison.ipynb`, `movie_eda.ipynb`, `tmdb_top10_pull.ipynb` | [JACOB: what was AI-written] | Jacob |
-| `notebooks/movie_dataset.ipynb`, `movie_data_wrangling.ipynb`, `movie_rate_data.ipynb`, `movie_rate_eda.ipynb`, `movie_rating_knn.ipynb` | [CARLOS: what was AI-written] | Carlos |
+| File                                                                                                                                     | What was AI-generated or AI-edited                                                                                                                                                                                                                                                                                      | Reviewed by |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `notebooks/tmdb_pull.ipynb`                                                                                                              | Written with AI assistance: request loop, pagination, batching, timeouts, resume from `pull.jsonl`, CSV flattening                                                                                                                                                                                                      | Conor       |
+| `notebooks/review_features.ipynb`                                                                                                        | Written with AI assistance: the scoring loop and length normalisation. The lexicon-to-category mapping is Conor's own design                                                                                                                                                                                            | Conor       |
+| `notebooks/award_modeling.ipynb`                                                                                                         | Written with AI assistance: candidate pool, imputation, penalty selection, holdout evaluation                                                                                                                                                                                                                           | Conor       |
+| `notebooks/*.ipynb`, header cells and chart captions                                                                                     | Created with the help of AI; figures checked against each notebook's output                                                                                                                                                                                                                                             | Conor       |
+| `README.md`, `AI_USE.md`                                                                                                                 | Created with the help of AI; every path, count and command checked against the repository                                                                                                                                                                                                                               | Conor       |
+| `app.py`, `app_pages/*.py`                                                                                                               | [JACOB: what was AI-generated, and what you wrote or changed]                                                                                                                                                                                                                                                           | Jacob       |
+| `notebooks/era_comparison.ipynb`, `movie_eda.ipynb`, `tmdb_top10_pull.ipynb`                                                             | [JACOB: what was AI-written]                                                                                                                                                                                                                                                                                            | Jacob       |
+| `notebooks/movie_dataset.ipynb`, `movie_data_wrangling.ipynb`, `movie_rate_data.ipynb`, `movie_rate_eda.ipynb`, `movie_rating_knn.ipynb` | Written with AI assistance: data collection, cleaning, preprocessing, visualizations, model implementation. AI also helped refine the initial design, suggest alternative modeling approaches, and improve code structure. All code and results were reviewed for correctness and consistency with the original design. | Carlos      |
+| `tmdb.py`                                                                                                                                | Written with AI assistance: API calls and movie poster retrieval.                                                                                                                                                                                                                                                       | Carlos      |
 
 ## 3. How we tested the AI-generated code
 
@@ -54,7 +55,23 @@ you changed or rejected.]
 - The headline numbers on the app pages were compared with the notebook outputs. Where they differ,
   the cause is the app's separate, slimmer `app_data` snapshot, and each page labels its own split.
   Example: recommender Hit@10 is 0.413 on the app split against 0.522 on the notebook test split.
-- [JACOB and CARLOS: add the checks you ran on your own parts.]
+
+- [JACOB: add the checks you ran on your own parts.]
+
+- The recommendation models were evaluated using five-fold cross-validation
+  to compare distance metrics, tune hyperparameters, and select the best
+  model. The selected ratings-only KNN model was then evaluated on a
+  separate test set, achieving a Hit Rate@10 of 0.522 and a Recall@10 of 0.061.
+- The K-means model was evaluated using the elbow method and silhouette
+  scores. The resulting three clusters were reviewed to ensure they
+  provided meaningful groups based on average rating, rating variability,
+  and popularity.
+- Approximate Nearest Neighbor (ANN) search was compared against exact
+  KNN search to verify that it maintained comparable recommendation
+  performance while reducing evaluation time by approximately 87.3%.
+- AI-generated code was reviewed to ensure it followed the original
+  model design. Intermediate outputs, visualizations, and evaluation
+  results were inspected to verify that the models behaved as expected.
 
 ## 4. CLAUDE.md and Claude Skills
 
@@ -80,4 +97,11 @@ to show how AI was used for both modelling and the dashboard.
 
 ### Carlos
 
-- [3 to 6 prompts, in your words]
+### Carlos
+
+- "Review my initial KNN implementation and suggest ways to improve the code structure while keeping my original design and logic, keep the code clean, modular, and easy to understand."
+- "Compare different distance metrics and use five-fold cross-validation to tune the minimum number of ratings, shared users, and candidate neighbors. Evaluate the models using Hit Rate@10 and Recall@10."
+- Explore Approximate Nearest Neighbor search to improve computational efficiency and compare its performance against exact KNN."
+- "I want to extend my existing KNN model by incorporating movie genres. How can I combine these features and evaluate the effect of different weights?"
+- "Use K-means to group movies based on average rating, rating variability, and popularity. Use the elbow method and silhouette scores to select the number of clusters, then evaluate recommendations within each cluster."
+- "Use the TMDB API to retrieve movie posters and display them alongside the recommendations in Streamlit. Keep the existing recommendation tables and add a movie search bar with suggestions."
