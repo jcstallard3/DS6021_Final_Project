@@ -40,9 +40,10 @@ you changed or rejected.]
 - Every notebook was re-executed end to end on 6 December 2026. The processed files reproduced byte
   for byte: `imdb_cleaned.csv` 56,406,496 bytes, `oscars_cleaned.csv` 1,954,900,
   `review_features.csv` 3,673,465 and `review_features_by_movie.csv` 1,862,908.
-- The TMDB pull was checked against its own output: 23,694 films with no duplicate `tmdb_id`, and
-  27,191 reviews across 11,509 films. The pull appends each finished film to `pull.jsonl` and skips
-  films already on disk when it is rerun, so an interrupted run resumes instead of restarting.
+- The TMDB pull was checked against its own output: 23,915 films with no duplicate `tmdb_id`, and
+  27,346 reviews across 11,581 films. The pull appends each finished film to `pull.jsonl` and skips
+  films already on disk when it is rerun, so a rerun fetches only new films and resumes an
+  interrupted run instead of restarting.
 - The review scoring was validated against an independent signal. Positivity scores correlate +0.257
   with the reviewer's own star rating and negativity correlates -0.357, which is what should happen
   if the scoring measures tone rather than noise.
