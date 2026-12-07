@@ -15,8 +15,7 @@ assistance, and every figure and path in those was checked against the cell or f
 
 ### Jacob
 
-[1 to 2 sentences: what Claude Code generated in `app.py` and `app_pages/`, what you designed, what
-you changed or rejected.]
+I used Claude Code (Claude Opus 5.5) as a coding assistant for the Streamlit app. It helped me publish the app on Streamlit Community Cloud, fine-tune the website. Before the development of the dashboard, I used it to research where our data was available online, comparing sources like the IMDb datasets, the Oscars data on Kaggle, and the TMDB API, and to work out whether we would need web scraping or could use downloads and APIs instead. For the analysis itself, I mainly worked from our class notes and only used AI when I got stuck applying them to our data, mostly to get the right syntax or to understand why an error was happening.
 
 ### Carlos
 
