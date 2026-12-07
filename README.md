@@ -25,6 +25,7 @@ Findings and limitations are in the presentation and on the app's pages:
 | `notebooks/award_modeling.ipynb` | Best Picture logistic regression | nothing |
 | `notebooks/movie_rating_knn.ipynb` | Popularity, KNN, hybrid, K-means + KNN | nothing |
 | `build_app_data.py` | Slims `data/` into the files the app reads | `app_data/*.csv.gz` |
+| `build_precomputed.py` | Runs the app's slow model evaluations once and saves the results, so the deployed app loads them instead of refitting | `app_data/precomputed/*.pkl` |
 | `app.py`, `app_pages/` | The Streamlit app, five pages | nothing |
 
 ## Data
@@ -80,7 +81,9 @@ In order. Each step reads what the step above wrote.
 6. `notebooks/movie_rate_data.ipynb`, downloads MovieLens.
 7. Any of `movie_eda`, `movie_rate_eda`, `era_comparison`, `award_modeling`, `movie_rating_knn`.
 8. `python build_app_data.py`, rebuilds the files the app reads.
-9. `streamlit run app.py`.
+9. `python build_precomputed.py`, saves the slow model results the app loads (CV, penalty tuning,
+   the k-means search, the recommender evaluation). If a file is missing, the page fits the models live.
+10. `streamlit run app.py`.
 
 Steps 1, 3, 4 and 6 need network, and 3 and 4 also need the key. Everything after them runs from
 local files.
