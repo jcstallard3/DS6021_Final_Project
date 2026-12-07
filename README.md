@@ -6,7 +6,8 @@ Final project for DS 6021, using IMDb, Oscar, TMDB and MovieLens data to test wh
 are rated higher on fair terms, what predicts a Best Picture nomination, and how to recommend films
 from rating patterns.
 
-Findings and limitations are in the presentation and on the app's pages: **[APP URL]**.
+Findings and limitations are in the presentation and on the app's pages:
+**https://ds6021finalproject-d2f5l5hirvv7gnjsfzxzjc.streamlit.app/**.
 
 ## Repository map
 
@@ -87,7 +88,8 @@ local files.
 ## The app
 
 Five pages: home, exploratory analysis, era comparison, Oscar prediction, and the recommender with
-its tuning and cluster tabs. Public deployment: **[APP URL]**.
+its tuning and cluster tabs. Public deployment:
+**https://ds6021finalproject-d2f5l5hirvv7gnjsfzxzjc.streamlit.app/**.
 
 ## AI use
 
