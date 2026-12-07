@@ -23,17 +23,17 @@ I used ChatGPT to assist with code generation, refine the logic of my initial de
 
 ## 2. Where AI-generated or AI-edited code lives
 
-| File                                                                                                                                     | What was AI-generated or AI-edited                                                                                                                                                                                                                                                                                      | Reviewed by |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `notebooks/tmdb_pull.ipynb`                                                                                                              | Written with AI assistance: request loop, pagination, batching, timeouts, resume from `pull.jsonl`, CSV flattening                                                                                                                                                                                                      | Conor       |
-| `notebooks/review_features.ipynb`                                                                                                        | Written with AI assistance: the scoring loop and length normalisation. The lexicon-to-category mapping is Conor's own design                                                                                                                                                                                            | Conor       |
-| `notebooks/award_modeling.ipynb`                                                                                                         | Written with AI assistance: candidate pool, imputation, penalty selection, holdout evaluation                                                                                                                                                                                                                           | Conor       |
-| `notebooks/*.ipynb`, header cells and chart captions                                                                                     | Created with the help of AI; figures checked against each notebook's output                                                                                                                                                                                                                                             | Conor       |
-| `README.md`, `AI_USE.md`                                                                                                                 | Created with the help of AI; every path, count and command checked against the repository                                                                                                                                                                                                                               | Conor       |
-| `app.py`, `app_pages/*.py`                                                                                                               | [JACOB: what was AI-generated, and what you wrote or changed]                                                                                                                                                                                                                                                           | Jacob       |
-| `notebooks/era_comparison.ipynb`, `movie_eda.ipynb`, `tmdb_top10_pull.ipynb`                                                             | [JACOB: what was AI-written]                                                                                                                                                                                                                                                                                            | Jacob       |
-| `notebooks/movie_dataset.ipynb`, `movie_data_wrangling.ipynb`, `movie_rate_data.ipynb`, `movie_rate_eda.ipynb`, `movie_rating_knn.ipynb` | Written with AI assistance: data collection, cleaning, preprocessing, visualizations, model implementation. AI also helped refine the initial design, suggest alternative modeling approaches, and improve code structure. All code and results were reviewed for correctness and consistency with the original design. | Carlos      |
-| `app_pages/tmdb.py`                                                                                                                                | Written with AI assistance: API calls and movie poster retrieval.                                                                                                                                                                                                                                                       | Carlos      |
+| File | What was AI-generated or AI-edited | Reviewed by |
+|---|---|---|
+| `notebooks/tmdb_pull.ipynb` | Written with AI assistance: request loop, pagination, batching, timeouts, resume from `pull.jsonl`, CSV flattening | Conor |
+| `notebooks/review_features.ipynb` | Written with AI assistance: the scoring loop and length normalisation. The lexicon-to-category mapping is Conor's own design | Conor |
+| `notebooks/award_modeling.ipynb` | Written with AI assistance: candidate pool, imputation, penalty selection, holdout evaluation | Conor |
+| `notebooks/*.ipynb`, header cells and chart captions | Created with the help of AI; figures checked against each notebook's output | Conor |
+| `README.md`, `AI_USE.md` | Created with the help of AI; every path, count and command checked against the repository | Conor |
+| `app.py`, `app_pages/*.py` | Written with AI assistance: page layout, plotly figures and styling, generated with Claude Code (Claude Opus 5.5). The choice of analyses on each page, and the data behind them, is Jacob's design | Jacob |
+| `notebooks/era_comparison.ipynb`, `movie_eda.ipynb`, `tmdb_top10_pull.ipynb` | Written from class notes; AI used for syntax and for explaining error messages | Jacob |
+| `notebooks/movie_dataset.ipynb`, `movie_data_wrangling.ipynb`, `movie_rate_data.ipynb`, `movie_rate_eda.ipynb`, `movie_rating_knn.ipynb` | Written with AI assistance: data collection, cleaning, preprocessing, visualizations, model implementation. AI also helped refine the initial design, suggest alternative modeling approaches, and improve code structure. All code and results were reviewed for correctness and consistency with the original design. | Carlos |
+| `app_pages/tmdb.py` | Written with AI assistance: API calls and movie poster retrieval | Carlos |
 
 ## 3. How we tested the AI-generated code
 
@@ -56,9 +56,9 @@ I used ChatGPT to assist with code generation, refine the logic of my initial de
 - The headline numbers on the app pages were compared with the notebook outputs. Where they differ,
   the cause is the app's separate, slimmer `app_data` snapshot, and each page labels its own split.
   Example: recommender Hit@10 is 0.413 on the app split against 0.522 on the notebook test split.
-
-- [JACOB: add the checks you ran on your own parts.]
-
+- After the precompute change, every page of the deployed app was opened and checked to confirm the
+  saved results load instead of the models refitting, and the numbers on each page were compared
+  with the notebook outputs behind them.
 - The recommendation models were evaluated using five-fold cross-validation
   to compare distance metrics, tune hyperparameters, and select the best
   model. The selected ratings-only KNN model was then evaluated on a
@@ -76,8 +76,7 @@ I used ChatGPT to assist with code generation, refine the logic of my initial de
 
 ## 4. CLAUDE.md and Claude Skills
 
-[One line: name any `CLAUDE.md` or Claude Skills used and link where they live, or state that none
-were used.]
+No `CLAUDE.md` or Claude Skills were used for this project.
 
 ## 5. Prompts
 
@@ -93,7 +92,10 @@ Prompts we typed, three to six per person.
 
 ### Jacob
 
-- [3 to 6 prompts, in your words]
+- "Build a Streamlit page for the era comparison: one tab per model, with the same plotly charts as the notebook."
+- "Set up the dependencies and deploy this repository as a public Streamlit Community Cloud app, reading the TMDB key from the app's secrets."
+- "The deployed app is slow because it refits every model on load. Can we compute the slow results once and load them from a file instead?"
+- "This chart fails on a column that is missing from the app's slim data copy. Why, and how should the data build change?
 
 ### Carlos
 
