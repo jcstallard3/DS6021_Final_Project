@@ -9,6 +9,8 @@ from rating patterns.
 Findings and limitations are in the presentation and on the app's pages:
 **https://ds6021finalproject-d2f5l5hirvv7gnjsfzxzjc.streamlit.app/**.
 
+Presentation: **[Final Project Presentation.pdf](Final%20Project%20Presentation.pdf)**.
+
 ## Repository map
 
 | Path | What it is | Writes |
