@@ -16,7 +16,7 @@ from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from app_pages.ui import (BLUE, GOLD, APP_DATA_DIRECTORY, missing_files,
+from app_pages.ui import (precomputed, BLUE, GOLD, APP_DATA_DIRECTORY, missing_files,
                           page_header, section, style, subpages, table)
 
 FIRST_YEAR = 1950
@@ -174,6 +174,7 @@ def evaluate(X, y, numeric, binary):
 
 
 @st.cache_resource(show_spinner="Fitting both logistic models with 10-fold CV (about a minute)...")
+@precomputed("awards_model_results", needs_same_sklearn=True)
 def model_results():
     built = build_data()
     data, exante = built["data"], built["exante"]

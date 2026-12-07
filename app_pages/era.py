@@ -20,7 +20,7 @@ from statsmodels.stats.diagnostic import het_breuschpagan
 from statsmodels.stats.multicomp import pairwise_tukeyhsd
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 
-from app_pages.ui import (APP_DATA_DIRECTORY, missing_files, page_header, section, style,
+from app_pages.ui import (precomputed, APP_DATA_DIRECTORY, missing_files, page_header, section, style,
                           subpages, table)
 
 MIN_VOTES = 1_000
@@ -138,6 +138,7 @@ def era_comparison():
 
 
 @st.cache_data(show_spinner="Fitting the regression models (about a minute the first time)...")
+@precomputed("era_model_results")
 def model_results():
     movies, genre_columns = load_movies()
     features = ["popularity_pct", "runtime_hours", "oscar_nominated", *genre_columns]

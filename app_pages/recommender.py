@@ -31,7 +31,7 @@ class ExactCosineIndex:
         nearest = np.argsort(distances, kind="stable")[:k]
         return nearest[np.newaxis, :], distances[nearest][np.newaxis, :]
 
-from app_pages.ui import (BLUE, GOLD, APP_DATA_DIRECTORY, missing_files, page_header, section,
+from app_pages.ui import (precomputed, BLUE, GOLD, APP_DATA_DIRECTORY, missing_files, page_header, section,
                           style, subpages, table)
 from app_pages.tmdb import get_movie_poster
 
@@ -466,6 +466,7 @@ def recommend_cluster(models, movie_id, movies, n=TOP_N):
 
 
 @st.cache_data(show_spinner="Evaluating movie clusters...")
+@precomputed("recommender_clustering_results")
 def clustering_results():
     """Evaluate candidate cluster counts on the app training split."""
     X = fitted_models()["cluster"]["X"]
@@ -510,6 +511,7 @@ def show_cluster(models, results):
 
 
 @st.cache_data(show_spinner="Evaluating the recommenders on validation users...")
+@precomputed("recommender_evaluation_results")
 def evaluation_results():
     _, movies, train, val, _ = load_data()
     models = fitted_models()

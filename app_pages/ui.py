@@ -1,11 +1,51 @@
 """Shared look for every page: colors, page and section headings, chart styling, and data checks."""
+import functools
+import pickle
 from pathlib import Path
 
+import sklearn
 import streamlit as st
 
 PROJECT_DIRECTORY = Path(__file__).parent.parent
 # Slim copies of the data the app uses, made by build_app_data.py from data/ (which is gitignored)
 APP_DATA_DIRECTORY = PROJECT_DIRECTORY / "app_data"
+# Saved results of the slow model evaluations, made by build_precomputed.py
+PRECOMPUTED_DIRECTORY = APP_DATA_DIRECTORY / "precomputed"
+USE_PRECOMPUTED = True  # build_precomputed.py turns this off so it always recomputes
+
+
+def minor_version(version):
+    return ".".join(version.split(".")[:2])
+
+
+def precomputed(name, needs_same_sklearn=False):
+    """Load a function's saved result from app_data/precomputed/<name>.pkl instead of recomputing.
+
+    The model code still lives in the decorated function and runs whenever the file is missing,
+    can't be read, or (for results that hold a fitted scikit-learn model) was saved with a
+    different scikit-learn version. Run build_precomputed.py to regenerate the files.
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper():
+            path = PRECOMPUTED_DIRECTORY / f"{name}.pkl"
+            if USE_PRECOMPUTED and path.exists():
+                try:
+                    with open(path, "rb") as file:
+                        saved = pickle.load(file)
+                    if not needs_same_sklearn or saved["sklearn"] == minor_version(sklearn.__version__):
+                        return saved["result"]
+                except Exception:  # unreadable file: fall back to computing
+                    pass
+            return func()
+        return wrapper
+    return decorator
+
+
+def save_precomputed(name, result):
+    PRECOMPUTED_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    with open(PRECOMPUTED_DIRECTORY / f"{name}.pkl", "wb") as file:
+        pickle.dump({"sklearn": minor_version(sklearn.__version__), "result": result}, file)
 
 # IMDb-style look on white: bright yellow for page accents, darker gold and blue for chart marks
 # (bright yellow is too faint for thin lines on white)
