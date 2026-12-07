@@ -15,11 +15,11 @@ assistance, and every figure and path in those was checked against the cell or f
 
 ### Jacob
 
-I used Claude Code (Claude Opus 5.5) as a coding assistant for the Streamlit app. It helped me publish the app on Streamlit Community Cloud, fine-tune the website. Before the development of the dashboard, I used it to research where our data was available online, comparing sources like the IMDb datasets, the Oscars data on Kaggle, and the TMDB API, and to work out whether we would need web scraping or could use downloads and APIs instead. For the analysis itself, I mainly worked from our class notes and only used AI when I got stuck applying them to our data, mostly to get the right syntax or to understand why an error was happening.
+I used Claude Code (Claude Opus 5.5) as a coding assistant for the Streamlit app. It helped me publish the app on Streamlit Community Cloud and fine-tune the website. Before the development of the dashboard, I used it to research where our data was available online, comparing sources like the IMDb datasets, the Oscars data on Kaggle, and the TMDB API, and to work out whether we would need web scraping or could use downloads and APIs instead. For the analysis itself, I mainly worked from our class notes and only used AI when I got stuck applying them to our data, mostly to get the right syntax or to understand why an error was happening.
 
 ### Carlos
 
-I used ChatGPT to assist with code generation, refine the logic of my initial design, and suggest alternative approaches in the Movie Rating KNN notebook (which contains the three recommendation models), the TMDB notebook (which handles API calls), and the some of data wrangling notebook. I verified the correctness of the code by ensuring it followed my original design and reviewing the results, and found AI particularly helpful for cleaning up code and exploring alternative approaches when designing my models.
+I used ChatGPT to assist with code generation, refine the logic of my initial design, and suggest alternative approaches in the Movie Rating KNN notebook (which contains the three recommendation models), the TMDB notebook (which handles API calls), and parts of the data wrangling notebook. I verified the correctness of the code by ensuring it followed my original design and reviewing the results, and found AI particularly helpful for cleaning up code and exploring alternative approaches when designing my models.
 
 ## 2. Where AI-generated or AI-edited code lives
 
@@ -33,14 +33,16 @@ I used ChatGPT to assist with code generation, refine the logic of my initial de
 | `app.py`, `app_pages/*.py`                                                                                                               | [JACOB: what was AI-generated, and what you wrote or changed]                                                                                                                                                                                                                                                           | Jacob       |
 | `notebooks/era_comparison.ipynb`, `movie_eda.ipynb`, `tmdb_top10_pull.ipynb`                                                             | [JACOB: what was AI-written]                                                                                                                                                                                                                                                                                            | Jacob       |
 | `notebooks/movie_dataset.ipynb`, `movie_data_wrangling.ipynb`, `movie_rate_data.ipynb`, `movie_rate_eda.ipynb`, `movie_rating_knn.ipynb` | Written with AI assistance: data collection, cleaning, preprocessing, visualizations, model implementation. AI also helped refine the initial design, suggest alternative modeling approaches, and improve code structure. All code and results were reviewed for correctness and consistency with the original design. | Carlos      |
-| `tmdb.py`                                                                                                                                | Written with AI assistance: API calls and movie poster retrieval.                                                                                                                                                                                                                                                       | Carlos      |
+| `app_pages/tmdb.py`                                                                                                                                | Written with AI assistance: API calls and movie poster retrieval.                                                                                                                                                                                                                                                       | Carlos      |
 
 ## 3. How we tested the AI-generated code
 
-- Every notebook was re-executed end to end on 6 December 2026. `imdb_cleaned.csv` and
-  `oscars_cleaned.csv` reproduced byte for byte, 56,406,496 and 1,954,900 bytes. The review files
-  changed when the TMDB pull was refreshed the same day and the new reviews were scored, which is why
-  the Oscar outputs differ slightly from the morning run.
+- The analysis notebooks were re-executed end to end on 6 December 2026, and the repository holds
+  their outputs with no error cells. `movie_dataset.ipynb` is the exception: it is one-time
+  acquisition, and its two download cells are left unexecuted so the committed data does not drift.
+  `imdb_cleaned.csv` and `oscars_cleaned.csv` reproduced byte for byte, 56,406,496 and 1,954,900
+  bytes. The review files changed when the TMDB pull was refreshed the same day and the new reviews
+  were scored, which is why the Oscar outputs differ slightly from the morning run.
 - The TMDB pull was checked against its own output: 23,915 films with no duplicate `tmdb_id`, and
   27,346 reviews across 11,581 films. The pull appends each finished film to `pull.jsonl` and skips
   films already on disk when it is rerun, so a rerun fetches only new films and resumes an
@@ -79,8 +81,7 @@ were used.]
 
 ## 5. Prompts
 
-A list of the prompts we actually typed. The rubric does not require versioning, only enough detail
-to show how AI was used for both modelling and the dashboard.
+Prompts we typed, three to six per person.
 
 ### Conor
 
@@ -96,11 +97,9 @@ to show how AI was used for both modelling and the dashboard.
 
 ### Carlos
 
-### Carlos
-
 - "Review my initial KNN implementation and suggest ways to improve the code structure while keeping my original design and logic, keep the code clean, modular, and easy to understand."
 - "Compare different distance metrics and use five-fold cross-validation to tune the minimum number of ratings, shared users, and candidate neighbors. Evaluate the models using Hit Rate@10 and Recall@10."
-- Explore Approximate Nearest Neighbor search to improve computational efficiency and compare its performance against exact KNN."
+- "Explore Approximate Nearest Neighbor search to improve computational efficiency and compare its performance against exact KNN."
 - "I want to extend my existing KNN model by incorporating movie genres. How can I combine these features and evaluate the effect of different weights?"
 - "Use K-means to group movies based on average rating, rating variability, and popularity. Use the elbow method and silhouette scores to select the number of clusters, then evaluate recommendations within each cluster."
 - "Use the TMDB API to retrieve movie posters and display them alongside the recommendations in Streamlit. Keep the existing recommendation tables and add a movie search bar with suggestions."

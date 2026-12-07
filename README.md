@@ -37,7 +37,7 @@ Findings and limitations are in the presentation and on the app's pages:
 | TMDB | The TMDB API, every film with 100+ votes plus its reviews | `data/raw/tmdb_*.csv` |
 | MovieLens | Kaggle `grouplens/movielens-latest-small` | `data/raw/movielens/` |
 
-`data/` is not committed, 216 MB raw and 64 MB processed, and every file in it rebuilds with the
+`data/` is not committed, 210 MB raw and 64 MB processed, and every file in it rebuilds with the
 pipeline below. `app_data/` is committed: 17 MB of gzipped CSV holding only the columns the app
 reads, so a fresh clone can run the app with no download and no key.
 
